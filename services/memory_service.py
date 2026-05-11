@@ -1,52 +1,59 @@
-from database.db import conn, cursor
 from services.embedding_service import generate_embedding
 from services.vector_service import index
 import uuid
 
 def save_memory(text: str):
 
-    memory_id = str(uuid.uuid4())
+    try:
+        memory_id = str(uuid.uuid4())
 
-    cursor.execute(
-        "INSERT INTO memories (content) VALUES (?)",
-        (text,)
-    )
+        embedding = generate_embedding(text)
 
-    conn.commit()
+        index.upsert(
+            vectors=[
+                {
+                    "id": memory_id,
+                    "values": embedding,
+                    "metadata": {
+                        "text": text
+                    }
+                }
+            ]
+        )
 
-    embedding = generate_embedding(text)
+        print(f"[MEMORY SAVED] id={memory_id} | text='{text[:80]}'")
 
-    index.upsert(
-    vectors=[
-        {
-            "id": memory_id,
-            "values": embedding,
-            "metadata": {
-                "text": text
-            }
-        }
-    ])
+        return {"status": "saved", "id": memory_id}
 
-    return {"status": "saved"}
+    except Exception as e:
+        print(f"[MEMORY SAVE ERROR] {type(e).__name__}: {e}")
+        return {"status": "error", "error": str(e)}
 
 
 def search_memory(query: str):
 
-    query_embedding = generate_embedding(query)
+    try:
+        query_embedding = generate_embedding(query)
 
-    results = index.query(
-        vector=query_embedding,
-        top_k=3,
-        include_metadata=True
-    )
+        results = index.query(
+            vector=query_embedding,
+            top_k=3,
+            include_metadata=True
+        )
 
-    memories = []
+        memories = []
 
-    for match in results["matches"]:
+        for match in results["matches"]:
 
-        memories.append({
-            "score": match["score"],
-            "text": match["metadata"]["text"]
-        })
+            memories.append({
+                "score": match["score"],
+                "text": match["metadata"]["text"]
+            })
 
-    return memories
+        print(f"[MEMORY SEARCH] query='{query[:80]}' | found={len(memories)}")
+
+        return memories
+
+    except Exception as e:
+        print(f"[MEMORY SEARCH ERROR] {type(e).__name__}: {e}")
+        return []
